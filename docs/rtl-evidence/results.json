@@ -1,0 +1,130 @@
+{
+  "shell": {
+    "lang": "ar-EG",
+    "dir": "rtl"
+  },
+  "clipCount": 20,
+  "timelineDir": {
+    "dir": "ltr",
+    "computed": "ltr",
+    "scrollWidth": 24271,
+    "clientWidth": 1368,
+    "scrollLeft": 0
+  },
+  "afterScroll": {
+    "scrollLeft": 14887,
+    "scrollWidth": 24271,
+    "clientWidth": 1368,
+    "laneWidth": 24080,
+    "rulerLabels": [
+      "المسار / الثواني",
+      "06:08.00",
+      "06:10.00",
+      "06:12.00",
+      "06:14.00",
+      "06:16.00",
+      "06:18.00",
+      "06:20.00"
+    ]
+  },
+  "zoomBefore": {
+    "frac": 0.6424584717607973,
+    "laneLeft": -14602,
+    "laneWidth": 24080,
+    "scrollLeft": 14887,
+    "tracksWidth": 24271,
+    "approxTime": 386.76
+  },
+  "zoomAfter": {
+    "frac": 0.6424469075099568,
+    "laneLeft": -88156,
+    "laneWidth": 138570.828125,
+    "scrollLeft": 88441,
+    "tracksWidth": 138761.828125,
+    "approxTime": 386.753038320994
+  },
+  "zoomAnchorDeltaSeconds": 0.006961679005996757,
+  "zoomOut": {
+    "scrollLeft": 14887,
+    "scrollWidth": 24271,
+    "clientWidth": 1368,
+    "laneWidth": 24080,
+    "rulerLabels": [
+      "المسار / الثواني",
+      "06:08.00",
+      "06:10.00",
+      "06:12.00",
+      "06:14.00",
+      "06:16.00",
+      "06:18.00",
+      "06:20.00"
+    ]
+  },
+  "visibleClipsBeforeDrag": [
+    "segment 1230.0s",
+    "segment 1330.0s"
+  ],
+  "draggedClip": "segment 1330.0s",
+  "afterDrag": {
+    "scrollLeft": 14887,
+    "scrollWidth": 24271,
+    "clientWidth": 1368,
+    "laneWidth": 24080,
+    "rulerLabels": [
+      "المسار / الثواني",
+      "06:08.00",
+      "06:10.00",
+      "06:12.00",
+      "06:14.00",
+      "06:16.00",
+      "06:18.00",
+      "06:20.00"
+    ]
+  },
+  "clipOrderBeforeDrag": [
+    "segment 030.0s",
+    "segment 130.0s",
+    "segment 230.0s",
+    "segment 330.0s",
+    "segment 430.0s",
+    "segment 530.0s",
+    "segment 630.0s",
+    "segment 730.0s",
+    "segment 830.0s",
+    "segment 930.0s",
+    "segment 1030.0s",
+    "segment 1130.0s",
+    "segment 1230.0s",
+    "segment 1330.0s",
+    "segment 1430.0s",
+    "segment 1530.0s",
+    "segment 1630.0s",
+    "segment 1730.0s",
+    "segment 1830.0s",
+    "segment 1930.0s"
+  ],
+  "clipOrderAfterDrag": [
+    "segment 030.0s",
+    "segment 130.0s",
+    "segment 230.0s",
+    "segment 330.0s",
+    "segment 430.0s",
+    "segment 530.0s",
+    "segment 630.0s",
+    "segment 730.0s",
+    "segment 830.0s",
+    "segment 930.0s",
+    "segment 1030.0s",
+    "segment 1130.0s",
+    "segment 1330.0s",
+    "segment 1230.0s",
+    "segment 1430.0s",
+    "segment 1530.0s",
+    "segment 1630.0s",
+    "segment 1730.0s",
+    "segment 1830.0s",
+    "segment 1930.0s"
+  ],
+  "pageErrors": [],
+  "videoPath": "/home/hatch/workspace/opendirector-ar/evidence/video-raw/page@9243686eb3440ce03d798470005253c3.webm"
+}
