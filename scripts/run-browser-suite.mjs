@@ -157,6 +157,8 @@ for (const workflow of selected) {
     const exit = result.error?.message ?? result.signal ?? `exit ${result.status}`;
     failures.push(`${workflow.name} (${exit})`);
     console.error(`FAIL ${workflow.name} (${exit}, ${seconds}s)`);
+    const tail = log ? readFileSync(log, "utf8").trimEnd().split("\n").slice(-25).join(" | ") : "";
+    console.log(`::error title=Browser workflow failed::${workflow.name} (${exit}, ${seconds}s) :: ${tail}`);
     if (log) console.error(readFileSync(log, "utf8").trimEnd().split("\n").slice(-40).join("\n"));
   }
 }
