@@ -140,9 +140,13 @@ for (const workflow of selected) {
   let result;
   try {
     result = spawnSync(process.execPath, [workflow.script, ...(workflow.args ?? [])], {
-      stdio: fd === undefined ? "inherit" : ["inherit", fd, fd],
+      stdio: fd === undefined ? ["inherit", "pipe", "pipe"] : ["inherit", fd, fd],
       env: { ...process.env, ...(workflow.env ?? {}) },
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
     });
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
@@ -157,7 +161,7 @@ for (const workflow of selected) {
     const exit = result.error?.message ?? result.signal ?? `exit ${result.status}`;
     failures.push(`${workflow.name} (${exit})`);
     console.error(`FAIL ${workflow.name} (${exit}, ${seconds}s)`);
-    const tail = log ? readFileSync(log, "utf8").trimEnd().split("\n").slice(-25).join(" | ") : "";
+    const tail = ((result.stderr ?? "") + (result.stdout ?? "")).trimEnd().split("\n").slice(-25).join(" | ").slice(0, 3000);
     console.log(`::error title=Browser workflow failed::${workflow.name} (${exit}, ${seconds}s) :: ${tail}`);
     if (log) console.error(readFileSync(log, "utf8").trimEnd().split("\n").slice(-40).join("\n"));
   }
