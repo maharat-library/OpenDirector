@@ -1,6 +1,8 @@
 import type { ModelConfigInput } from "../../backend/models.ts";
 import type { ModelConfig, ModelKind } from "../../backend/rules.ts";
-import { getActiveLocale } from "../../i18n/messages.ts";
+import { getActiveLocale, tNow } from "../../i18n/messages.ts";
+import type { MessageKey } from "../../i18n/types";
+import { BAILIAN_CANONICAL_PATTERN, BAILIAN_DEFAULT_URL, BAILIAN_WORKSPACE_PATTERN, bailianUrlRegion, type BailianRegion } from "../canvas/bailianWorkspace.ts";
 
 /** Preset labels are product copy; ids, protocols and URLs stay stable. */
 const EN_NAMES: Record<string, string> = {
@@ -10,7 +12,6 @@ const EN_NAMES: Record<string, string> = {
   "MiniMax（国际站）": "MiniMax (Global)",
   "MiniMax 官方视频": "MiniMax official video",
   "智谱 BigModel": "Zhipu BigModel",
-  "阿里云百炼": "Alibaba Cloud Model Studio",
   "阿里云百炼（北京）": "Alibaba Cloud Model Studio (Beijing)",
   "月之暗面 Kimi 开放平台": "Moonshot Kimi Open Platform",
   "月之暗面 Kimi Code 订阅": "Moonshot Kimi Code subscription",
@@ -18,6 +19,7 @@ const EN_NAMES: Record<string, string> = {
   "MiniMax 官方图片": "MiniMax Official Images",
   "MiniMax 官方语音": "MiniMax Official Speech",
   "MOSS 开放平台": "MOSS Open Platform",
+  "火山方舟 / Seedance 2.6": "Volcano Ark / Seedance 2.6",
   "火山方舟 / Agent Plan": "Volcano Ark / Agent Plan",
   "OpenDev 视频": "OpenDev video",
   "火山方舟 / 内容生成": "Volcano Ark / Content Generation",
@@ -48,31 +50,95 @@ const EN_GROUPS: Record<string, string> = {
   "自定义 API": "Custom API",
 };
 
+const AR_NAMES: Record<string, string> = {
+  "智谱 BigModel 视频": "فيديو Zhipu BigModel",
+  "OpenAI 兼容": "متوافق مع OpenAI",
+  "MiniMax（中国站）": "MiniMax (الصين)",
+  "MiniMax（国际站）": "MiniMax (عالمي)",
+  "MiniMax 官方视频": "فيديو MiniMax الرسمي",
+  "智谱 BigModel": "Zhipu BigModel",
+  "阿里云百炼": "Alibaba Cloud Model Studio",
+  "阿里云百炼（北京）": "Alibaba Cloud Model Studio (بكين)",
+  "月之暗面 Kimi 开放平台": "منصة Moonshot Kimi المفتوحة",
+  "月之暗面 Kimi Code 订阅": "اشتراك Moonshot Kimi Code",
+  "可灵官方视频": "فيديو Kling الرسمي",
+  "MiniMax 官方图片": "صور MiniMax الرسمية",
+  "MiniMax 官方语音": "كلام MiniMax الرسمي",
+  "MOSS 开放平台": "منصة MOSS المفتوحة",
+  "火山方舟 / Agent Plan": "Volcano Ark / Agent Plan",
+  "OpenDev 视频": "فيديو OpenDev",
+  "火山方舟 / 内容生成": "Volcano Ark / توليد المحتوى",
+  "vLLM-Omni 图片接口": "واجهة صور vLLM-Omni",
+  "vLLM-Omni 语音合成接口": "واجهة تركيب كلام vLLM-Omni",
+  "vLLM-Omni 音乐生成接口": "واجهة توليد موسيقى vLLM-Omni",
+  "vLLM-Omni 扒谱接口": "واجهة نسخ vLLM-Omni",
+  "vLLM-Omni 视频接口": "واجهة فيديو vLLM-Omni",
+  "vLLM-Omni 分割接口": "واجهة تقسيم vLLM-Omni",
+  "vLLM-Omni 深度接口": "واجهة عمق vLLM-Omni",
+  "vLLM-Omni 三维人体接口": "واجهة جسم ثلاثي الأبعاد vLLM-Omni",
+};
+
+const AR_OPTION_LABELS: Record<string, string> = {
+  图片接口: "واجهة الصور",
+  语音合成接口: "واجهة تركيب الكلام",
+  音乐生成接口: "واجهة توليد الموسيقى",
+  扒谱接口: "واجهة النسخ",
+  视频接口: "واجهة الفيديو",
+  分割接口: "واجهة التقسيم",
+  深度接口: "واجهة العمق",
+  三维人体接口: "واجهة الجسم ثلاثي الأبعاد",
+};
+
+const AR_GROUPS: Record<string, string> = {
+  "OpenDev 视频": "فيديو OpenDev",
+  "vLLM-Omni 兼容": "متوافق مع vLLM-Omni",
+  "自定义 API": "API مخصص",
+};
+
 function providerName(value: string): string {
-  return getActiveLocale() === "en-US" ? (EN_NAMES[value] ?? value) : value;
+  const locale = getActiveLocale();
+  if (locale === "ar-EG") return AR_NAMES[value] ?? EN_NAMES[value] ?? value;
+  return locale === "en-US" ? (EN_NAMES[value] ?? value) : value;
+}
+
+function bailianProviderName(region: BailianRegion): string {
+  const regionLabel = tNow(`models.service.bailianRegion.${region}` as MessageKey);
+  return getActiveLocale() === "zh-CN"
+    ? `阿里云百炼（${regionLabel}）`
+    : `Alibaba Cloud Model Studio (${regionLabel})`;
+}
+
+export function providerNameForBailian(input: string): string {
+  return bailianProviderName(bailianUrlRegion(input) ?? "cn-beijing");
 }
 
 function optionLabel(value: string): string {
-  return getActiveLocale() === "en-US"
+  const locale = getActiveLocale();
+  if (locale === "ar-EG") return AR_OPTION_LABELS[value] ?? EN_OPTION_LABELS[value] ?? value;
+  return locale === "en-US"
     ? (EN_OPTION_LABELS[value] ?? value)
     : value;
 }
 
 function groupLabel(value: string | undefined): string | undefined {
   if (!value) return value;
-  return getActiveLocale() === "en-US" ? (EN_GROUPS[value] ?? value) : value;
+  const locale = getActiveLocale();
+  if (locale === "ar-EG") return AR_GROUPS[value] ?? EN_GROUPS[value] ?? value;
+  return locale === "en-US" ? (EN_GROUPS[value] ?? value) : value;
 }
 
 export interface ProviderPreset {
   id: string;
   name: string;
-  logoOrganization?: string;
+  logoOrganization: string;
   group?: string;
   optionLabel?: string;
   kinds: ModelKind[];
   url: string;
+  urlPattern?: RegExp;
   workspaceUrlPattern?: RegExp;
   protocol: ModelConfigInput["protocol"];
+  protocolsByKind?: Partial<Record<ModelKind, ModelConfigInput["protocol"]>>;
   connectionType: ModelConfigInput["connectionType"];
   authMode: ModelConfigInput["authMode"];
   modelsByKind?: Partial<Record<ModelKind, readonly string[]>>;
@@ -81,13 +147,14 @@ export interface ProviderPreset {
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: "higgsfield-open",
+    logoOrganization: "Higgsfield",
     name: "Higgsfield Open",
     kinds: ["video"],
     url: "https://api.higgsfield.ai",
     protocol: "higgsfield_open",
     connectionType: "api",
     authMode: "bearer",
-    modelsByKind: { video: ["sand/magi-2"] },
+    modelsByKind: { video: ["sand/magi-2", "kling-video/v4.5-preview", "meta/muse-video-2.0"] },
   },
   {
     id: "bigmodel-video",
@@ -106,6 +173,32 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     logoOrganization: "openai",
     kinds: ["agent", "image", "audio"],
     url: "https://api.openai.com/v1",
+    protocol: "openai",
+    connectionType: "api",
+    authMode: "bearer",
+  },
+  {
+    id: "openrouter",
+    logoOrganization: "OpenRouter",
+    name: "OpenRouter",
+    kinds: ["image", "video"],
+    url: "https://openrouter.ai/api/v1",
+    workspaceUrlPattern: /^https:\/\/(?:us|eu)\.openrouter\.ai\/api\/v1$/,
+    protocol: "openrouter",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: {
+      image: ["meta/muse-image-2"],
+      video: ["meta/muse-video-2"],
+    },
+  },
+  {
+    id: "openrouter-agent",
+    logoOrganization: "OpenRouter",
+    name: "OpenRouter",
+    kinds: ["agent"],
+    url: "https://openrouter.ai/api/v1",
+    workspaceUrlPattern: /^https:\/\/(?:us|eu)\.openrouter\.ai\/api\/v1$/,
     protocol: "openai",
     connectionType: "api",
     authMode: "bearer",
@@ -180,15 +273,15 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     },
   },
   {
-    id: "bailian-video",
-    name: "阿里云百炼",
-    logoOrganization: "Wan-AI",
+    id: "runninghub",
+    logoOrganization: "RunningHub",
+    name: "RunningHub",
     kinds: ["video"],
-    url: "",
-    protocol: "happywan_video",
+    url: "https://www.runninghub.cn/openapi/v2",
+    protocol: "runninghub",
     connectionType: "api",
     authMode: "bearer",
-    modelsByKind: { video: ["happywan", "happywan-prime"] },
+    modelsByKind: { video: ["kling-v4.5-preview"] },
   },
   {
     id: "kling-video",
@@ -199,7 +292,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     protocol: "kling_video",
     connectionType: "api",
     authMode: "bearer",
-    modelsByKind: { video: ["kling-4.0", "kling-4.0-flash"] },
+    modelsByKind: { video: ["kling-4.0", "kling-4.0-flash", "kling-4.5-preview"] },
   },
   {
     id: "deepseek",
@@ -215,13 +308,25 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     id: "bailian-beijing",
     logoOrganization: "Qwen",
     name: "阿里云百炼（北京）",
-    kinds: ["agent"],
-    url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    workspaceUrlPattern: /^https:\/\/[a-z0-9-]+\.cn-beijing\.maas\.aliyuncs\.com\/compatible-mode\/v1$/,
+    kinds: ["agent", "image", "video", "audio"],
+    url: BAILIAN_DEFAULT_URL,
+    urlPattern: BAILIAN_CANONICAL_PATTERN,
+    workspaceUrlPattern: BAILIAN_WORKSPACE_PATTERN,
     protocol: "openai",
+    protocolsByKind: {
+      agent: "openai",
+      image: "bailian_image",
+      video: "happywan_video",
+      audio: "bailian_audio",
+    },
     connectionType: "api",
     authMode: "bearer",
-    modelsByKind: { agent: ["qwen3.8-max"] },
+    modelsByKind: {
+      agent: ["qwen3.8-max"],
+      image: ["qwen-image-3.0-pro", "qwen-image-3.0", "qwen-image-2.1-pro", "qwen-image-2.1-turbo"],
+      video: ["happywan", "happywan-prime"],
+      audio: ["qwen3-tts-flash"],
+    },
   },
   {
     // Token billing on the open platform; keys come from platform.kimi.com.
@@ -247,6 +352,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "atlascloud",
+    logoOrganization: "AtlasCloud",
     name: "Atlas Cloud",
     kinds: ["agent"],
     url: "https://api.atlascloud.ai/v1",
@@ -289,6 +395,17 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
 
   {
+    id: "ark-video",
+    logoOrganization: "ByteDance-Seed",
+    name: "火山方舟 / Seedance 2.6",
+    kinds: ["video"],
+    url: "https://ark.cn-beijing.volces.com/api/v3",
+    protocol: "volcengine",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["doubao-seedance-2-6-261215"] },
+  },
+  {
     id: "ark",
     logoOrganization: "ByteDance-Seed",
     name: "火山方舟 / Agent Plan",
@@ -319,7 +436,19 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     },
   },
   {
+    id: "sandai-magi-2",
+    logoOrganization: "SandAI",
+    name: "Sand AI",
+    kinds: ["video"],
+    url: "https://api.sandai.cn",
+    protocol: "sandai_magi",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["magi-2"] },
+  },
+  {
     id: "opendev-magi-2",
+    logoOrganization: "OpenDev",
     name: "OpenDev 视频",
     group: "OpenDev 视频",
     optionLabel: "MAGI-2",
@@ -332,6 +461,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "opendev-seedance",
+    logoOrganization: "OpenDev",
     name: "OpenDev 视频",
     group: "OpenDev 视频",
     optionLabel: "Seedance",
@@ -388,6 +518,13 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   })),
 ];
 
+export function presetProtocol(
+  preset: ProviderPreset,
+  kind: ModelKind,
+): ModelConfigInput["protocol"] {
+  return preset.protocolsByKind?.[kind] ?? preset.protocol;
+}
+
 export function needsObjectStorage(
   protocol: ModelConfig["protocol"],
   modelIds: readonly string[],
@@ -400,23 +537,31 @@ export function needsObjectStorage(
   );
 }
 
+export function presetMatchesUrl(preset: ProviderPreset, url: string): boolean {
+  const normalized = url.replace(/\/+$/, "");
+  return (
+    preset.url.replace(/\/+$/, "") === normalized ||
+    Boolean(preset.urlPattern?.test(normalized)) ||
+    Boolean(preset.workspaceUrlPattern?.test(normalized))
+  );
+}
+
 export function providerPresetFor(model: ModelConfig): string {
   const url = model.url.replace(/\/+$/, "");
   const candidates = PROVIDER_PRESETS.filter(
     (preset) =>
       preset.connectionType === "api" &&
-      preset.protocol !== "openai" &&
-      preset.protocol === model.protocol &&
+      presetProtocol(preset, model.kind) !== "openai" &&
+      presetProtocol(preset, model.kind) === model.protocol &&
       preset.kinds.includes(model.kind),
   );
   const explicit =
-    candidates.find((preset) => preset.url.replace(/\/+$/, "") === url) ??
-    candidates[0];
+    candidates.find((preset) => presetMatchesUrl(preset, url)) ?? candidates[0];
   if (explicit) return explicit.id;
   const deployed = PROVIDER_PRESETS.find(
     (preset) =>
       preset.connectionType === "self_hosted" &&
-      preset.protocol === model.protocol &&
+      presetProtocol(preset, model.kind) === model.protocol &&
       preset.kinds.includes(model.kind),
   );
   if (deployed && model.connectionType === "self_hosted") return deployed.id;
@@ -425,8 +570,8 @@ export function providerPresetFor(model: ModelConfig): string {
     PROVIDER_PRESETS.find(
       (preset) =>
         preset.kinds.includes(model.kind) &&
-        preset.protocol === model.protocol &&
-        (preset.url === url || preset.workspaceUrlPattern?.test(url)),
+        presetProtocol(preset, model.kind) === model.protocol &&
+        presetMatchesUrl(preset, url),
     )?.id ?? "custom"
   );
 }
@@ -439,7 +584,7 @@ export function providerOptions(
   "id" | "name" | "logoOrganization" | "group" | "optionLabel"
 >[] {
   return PROVIDER_PRESETS.filter((preset) => preset.kinds.includes(kind) &&
-    (!allowProtocol || allowProtocol(preset.protocol))).map(
+    (!allowProtocol || allowProtocol(presetProtocol(preset, kind)))).map(
     (preset) => ({
       ...preset,
       name: providerName(preset.name),
@@ -455,20 +600,23 @@ export function providerOptions(
 
 export function providerLabel(model: ModelConfig) {
   if (model.protocol === "comfyui") {
-    return getActiveLocale() === "en-US" ? "Local model" : "本地模型";
+    const locale = getActiveLocale();
+    return locale === "ar-EG" ? "نموذج محلي" : locale === "en-US" ? "Local model" : "本地模型";
+  }
+  const presetId = providerPresetFor(model);
+  if (presetId === "bailian-beijing") {
+    return bailianProviderName(bailianUrlRegion(model.url) ?? "cn-beijing");
   }
   return (
-    providerOptions(model.kind).find(
-      (item) => item.id === providerPresetFor(model),
-    )?.name ??
-    (getActiveLocale() === "en-US" ? "Custom service" : "未预设服务")
+    providerOptions(model.kind).find((item) => item.id === presetId)?.name ??
+    (getActiveLocale() === "ar-EG" ? "خدمة مخصصة" : getActiveLocale() === "en-US" ? "Custom service" : "未预设服务")
   );
 }
 
-export function reusableServices(
-  models: readonly ModelConfig[],
+export function reusableServices<T extends ModelConfig>(
+  models: readonly T[],
   allowedSources: readonly { kind: string; protocol: string }[],
-): ModelConfig[] {
+): T[] {
   const seen = new Set<string>();
   return models.filter((model) => {
     if (!allowedSources.some(({ kind, protocol }) =>
@@ -480,12 +628,117 @@ export function reusableServices(
   });
 }
 
-export function matchingConnections(
+function normalizedUrl(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
+function urlHost(url: string): string | undefined {
+  try {
+    return new URL(normalizedUrl(url)).host.toLowerCase() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface ServiceMatch {
+  protocol: ModelConfig["protocol"];
+  url: string;
+}
+
+export function servicePreset(
   models: ModelConfig[],
   kind: ModelKind,
+  url: string,
+): ServiceMatch | undefined {
+  const normalized = normalizedUrl(url);
+  if (!normalized) return undefined;
+  const saved = models.find(
+    (model) =>
+      model.kind === kind &&
+      model.protocol &&
+      normalizedUrl(model.url) === normalized,
+  );
+  if (saved?.protocol) return { protocol: saved.protocol, url };
+  const exact = PROVIDER_PRESETS.find(
+    (preset) =>
+      preset.kinds.includes(kind) && presetMatchesUrl(preset, normalized),
+  );
+  if (exact) return { protocol: presetProtocol(exact, kind), url };
+  const host = urlHost(normalized);
+  if (!host) return undefined;
+  const siblings = PROVIDER_PRESETS.filter(
+    (preset) =>
+      preset.kinds.includes(kind) &&
+      preset.url &&
+      urlHost(preset.url) === host,
+  );
+  if (new Set(siblings.map((preset) => presetProtocol(preset, kind))).size !== 1) {
+    return undefined;
+  }
+  return {
+    protocol: presetProtocol(siblings[0], kind),
+    url: siblings.length === 1 ? siblings[0].url : url,
+  };
+}
+
+export function protocolServiceUrl(
+  kind: ModelKind,
+  protocol: ModelConfig["protocol"],
+  url: string,
+): string | undefined {
+  const normalized = normalizedUrl(url);
+  if (
+    normalized &&
+    PROVIDER_PRESETS.some(
+      (preset) =>
+        preset.kinds.includes(kind) &&
+        presetProtocol(preset, kind) === protocol &&
+        presetMatchesUrl(preset, normalized),
+    )
+  ) {
+    return url;
+  }
+  const host = urlHost(url);
+  if (!host) return undefined;
+  return PROVIDER_PRESETS.find(
+    (preset) =>
+      preset.kinds.includes(kind) &&
+      presetProtocol(preset, kind) === protocol &&
+      preset.url &&
+      urlHost(preset.url) === host,
+  )?.url;
+}
+
+export function matchingConnections<T extends ModelConfig>(
+  models: T[],
+  kind: ModelKind,
   value: ModelConfigInput,
-): ModelConfig[] {
+): T[] {
   const address = value.url.replace(/\/+$/, "");
   return reusableServices(models, [{ kind, protocol: value.protocol }])
     .filter((model) => model.url.replace(/\/+$/, "") === address);
+}
+
+export function randomModelChoice(
+  models: readonly string[],
+  random: () => number = Math.random,
+): string | undefined {
+  if (!models.length) return undefined;
+  const index = Math.min(
+    models.length - 1,
+    Math.max(0, Math.floor(random() * models.length)),
+  );
+  return models[index];
+}
+
+export function discoveredModelSelection(
+  protocol: ModelConfigInput["protocol"],
+  selectedModels: readonly string[],
+  discovered: readonly string[],
+): string[] {
+  if (protocol === "openrouter") {
+    const matched = selectedModels.filter((id) => discovered.includes(id));
+    if (matched.length > 0) return matched;
+  }
+  return [...discovered];
 }

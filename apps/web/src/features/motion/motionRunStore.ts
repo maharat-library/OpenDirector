@@ -10,7 +10,7 @@ import {
 import { assetSource } from "../../backend/assetSource.ts";
 import type { LinkedMediaResult } from "../canvas/linkedResults.ts";
 import { translate } from "../../i18n/messages.ts";
-import type { MessageKey } from "../../i18n/types.ts";
+import type { Locale, MessageKey } from "../../i18n/types.ts";
 import type { MotionDirectorMessage } from "./MotionDirectorChat.tsx";
 import {
   downloadWebMotionRenderBlob,
@@ -77,7 +77,7 @@ export interface MotionNodeBackgroundStatus {
 
 export interface MotionAiRunEnv {
   projectId?: string;
-  locale: string;
+  locale: Locale;
   t: (key: MessageKey, params?: Record<string, string | number>) => string;
   agentModels: MotionAgentModelOption[];
   connectedInputs: MotionInputData[];
@@ -176,6 +176,14 @@ export function isMotionRunActive(snap: MotionNodeRunSnapshot | null | undefined
   return snap.generating || snap.renderProgress !== null;
 }
 
+function hasComposerInput(snap: MotionNodeRunSnapshot): boolean {
+  return (
+    snap.aiPrompt.trim().length > 0 ||
+    snap.attachedRefs.length > 0 ||
+    snap.selectedStyleKey !== null
+  );
+}
+
 export function getMotionRunSnapshot(
   projectId: string | undefined,
   nodeId: string,
@@ -238,6 +246,7 @@ export function attachMotionRun(params: {
     }
     return existing.snapshot;
   }
+  const preserveComposer = Boolean(existing && !existing.disposed && hasComposerInput(existing.snapshot));
   const initialDraft = copyMotion(params.persistedMotion);
   const initialChat = sanitizeMotionChatHistory(params.persistedMotion.chatHistory);
   const initialBaseline = buildPersistableMotionData(initialDraft, initialChat);
@@ -253,9 +262,9 @@ export function attachMotionRun(params: {
     chatMessages: initialChat,
     queuedTurns: [],
     generating: false,
-    aiPrompt: params.defaultPrompt ?? "",
-    attachedRefs: [],
-    selectedStyleKey: null,
+    aiPrompt: preserveComposer ? existing!.snapshot.aiPrompt : (params.defaultPrompt ?? ""),
+    attachedRefs: preserveComposer ? existing!.snapshot.attachedRefs : [],
+    selectedStyleKey: preserveComposer ? existing!.snapshot.selectedStyleKey : null,
     renderProgress: null,
     renderMode: null,
     status: null,
@@ -278,6 +287,51 @@ export function attachMotionRun(params: {
     emitChange(key);
   }
   return snapshot;
+}
+
+export function syncMotionRunPersisted(params: {
+  projectId?: string;
+  nodeId: string;
+  persistedMotion: MotionData;
+  notify?: boolean;
+}): MotionNodeRunSnapshot {
+  const key = motionRunKey(params.projectId, params.nodeId);
+  const existing = entries.get(key);
+  if (
+    !existing ||
+    existing.disposed ||
+    isMotionRunActive(existing.snapshot) ||
+    existing.hasUnpersistedResult ||
+    existing.resetInFlight ||
+    existing.snapshot.queuedTurns.length > 0
+  ) {
+    return attachMotionRun(params);
+  }
+  existing.detached = false;
+  const nextDraft = copyMotion(params.persistedMotion);
+  const nextChat = sanitizeMotionChatHistory(params.persistedMotion.chatHistory);
+  const nextBaseline = buildPersistableMotionData(nextDraft, nextChat);
+  const nextSavedSig = motionPersistSignature(nextBaseline);
+  existing.persistedBaseline = copyMotion(nextBaseline);
+  const currentDraftSig = motionPersistSignature(
+    buildPersistableMotionData(existing.snapshot.draft, existing.snapshot.chatMessages),
+  );
+  if (existing.snapshot.savedSig === nextSavedSig && currentDraftSig === nextSavedSig) {
+    return existing.snapshot;
+  }
+  existing.snapshot = {
+    ...existing.snapshot,
+    draft: nextDraft,
+    savedSig: nextSavedSig,
+    historyPast: [],
+    historyFuture: [],
+    chatMessages: nextChat,
+    version: existing.snapshot.version + 1,
+  };
+  if (params.notify) {
+    emitChange(key);
+  }
+  return existing.snapshot;
 }
 
 export function updateMotionRun(
@@ -367,7 +421,8 @@ function pruneEntryIfDetachedAndIdle(key: string): void {
     isMotionRunActive(entry.snapshot) ||
     entry.hasUnpersistedResult ||
     entry.resetInFlight ||
-    entry.snapshot.queuedTurns.length > 0
+    entry.snapshot.queuedTurns.length > 0 ||
+    hasComposerInput(entry.snapshot)
   ) {
     return;
   }
@@ -380,16 +435,7 @@ export function detachMotionRunIfIdle(key: string): void {
   const entry = entries.get(key);
   if (!entry) return;
   entry.detached = true;
-  if (
-    isMotionRunActive(entry.snapshot) ||
-    entry.hasUnpersistedResult ||
-    entry.resetInFlight ||
-    entry.snapshot.queuedTurns.length > 0
-  ) {
-    return;
-  }
-  entries.delete(key);
-  emitChange(key);
+  pruneEntryIfDetachedAndIdle(key);
 }
 
 export function discardMotionRunIfIdle(key: string): void {
@@ -596,7 +642,7 @@ export async function startMotionAiTurn(
         messages: historyMessages,
         modelId: effectiveModelId || undefined,
         thinking: turn.thinking,
-        language: locale === "en-US" ? "en-US" : "zh-CN",
+        language: locale,
         width: entry.snapshot.draft.width,
         height: entry.snapshot.draft.height,
         fps: entry.snapshot.draft.fps,
@@ -997,7 +1043,15 @@ export async function startMotionExport(
   env: MotionExportRunEnv,
 ): Promise<void> {
   const entry = entries.get(key);
-  if (!entry || entry.disposed || entry.snapshot.renderProgress !== null) return;
+  if (
+    !entry ||
+    entry.disposed ||
+    entry.snapshot.renderProgress !== null ||
+    entry.snapshot.generating ||
+    entry.snapshot.queuedTurns.length > 0
+  ) {
+    return;
+  }
   const controller = new AbortController();
   entry.renderAbort = controller;
 

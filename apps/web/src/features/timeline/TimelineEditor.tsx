@@ -1,6 +1,7 @@
 import { RULE_FACTS } from "../../contracts/ruleFacts.generated.ts";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,6 +44,7 @@ import {
   removeTimelineAsset,
   snapTimelineTime,
   timelineRulerStep,
+  timelineZoomScrollLeft,
   timelineLibraryResources,
   type TimelineLibraryKind,
   type TimelineLibrarySource,
@@ -75,7 +77,9 @@ export interface TimelineEditorProps {
   onRender: (result: LinkedMediaResult) => boolean | Promise<boolean>;
   onPrepareRender?: (
     timeline: TimelineData,
-  ) => Promise<(result: LinkedMediaResult) => Promise<boolean>>;
+  ) => Promise<((result: LinkedMediaResult) => Promise<boolean>) & {
+    inputs?: import("../../backend/timelineInputs.ts").TimelineInputs;
+  }>;
   onExportEditablePackage?: (timeline: TimelineData) => Promise<Blob>;
   onReadMediaResource?: (resource: CanvasResource, signal: AbortSignal) => Promise<Blob>;
   onPreparePackageImport?: (
@@ -340,18 +344,43 @@ export function TimelineEditor({
     { length: Math.ceil(viewportWidth / pixelsPerSecond / rulerStep) + 4 },
     (_, i) => rulerStart + i * rulerStep,
   ).filter((time) => time <= visibleDuration);
+  const zoomPending = useRef<{ scale: number; scrollLeft: number } | null>(
+    null,
+  );
   const zoomTo = (next: number, anchor?: number) => {
     const element = scrollRef.current;
     if (!element) return;
     const value = Math.max(0.01, Math.min(800, next));
     const x = anchor ?? Math.max(0, (element.clientWidth - 191) / 2);
-    const time = Math.max(0, (element.scrollLeft + x) / pixelsPerSecond);
+    const pending = zoomPending.current;
+    if (value === (pending?.scale ?? pixelsPerSecond)) return;
+    const nextScrollLeft = timelineZoomScrollLeft(
+      pending?.scrollLeft ?? element.scrollLeft,
+      x,
+      pending?.scale ?? pixelsPerSecond,
+      value,
+    );
+    zoomPending.current = { scale: value, scrollLeft: nextScrollLeft };
     setPixelsPerSecond(value);
-    requestAnimationFrame(() => {
-      if (scrollRef.current === element)
-        element.scrollLeft = Math.max(0, time * value - x);
-    });
+    if (value === pixelsPerSecond) {
+      element.scrollLeft = nextScrollLeft;
+      zoomPending.current = null;
+    }
   };
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    const pending = zoomPending.current;
+    if (pending && pending.scale === pixelsPerSecond) {
+      if (element) element.scrollLeft = pending.scrollLeft;
+      zoomPending.current = null;
+    }
+  }, [pixelsPerSecond]);
+  useEffect(
+    () => () => {
+      zoomPending.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
@@ -370,7 +399,8 @@ export function TimelineEditor({
       event.preventDefault();
       if (busy || clipDrag.current) return;
       zoomTo(
-        pixelsPerSecond * Math.exp(-event.deltaY * 0.01),
+        (zoomPending.current?.scale ?? pixelsPerSecond) *
+          Math.exp(-event.deltaY * 0.01),
         event.clientX - element.getBoundingClientRect().left - 169,
       );
     };
@@ -1068,19 +1098,25 @@ export function TimelineEditor({
     }
   };
   const renderedPublisher = useRef<
-    ((result: LinkedMediaResult) => Promise<boolean>) | null
+    Awaited<ReturnType<NonNullable<typeof onPrepareRender>>> | null
   >(null);
+  const discardRender = () => {
+    void renderedPublisher.current?.inputs?.release();
+    renderedPublisher.current = null;
+  };
+  useEffect(() => discardRender, []);
   const renderVideo = async () => {
     if (!textInputValid || gestureActive.current) return;
     const controller = beginLoad(),
       snapshot = copyTimeline(timelineRef.current);
     setPlaying(false);
+    discardRender();
     setRendered(null);
     setInserted(false);
     setDownloadStarted(false);
     setRenderProgress(0);
     try {
-      const publish = onPrepareRender
+      const publish: Awaited<ReturnType<NonNullable<typeof onPrepareRender>>> = onPrepareRender
         ? await onPrepareRender(snapshot)
         : (await saveTimeline(snapshot),
           async (result: LinkedMediaResult) => onRender(result));
@@ -1092,11 +1128,12 @@ export function TimelineEditor({
         (value) => {
           if (ownsLoad(controller)) setRenderProgress(value);
         },
+        publish.inputs,
       );
       if (ownsLoad(controller)) {
         renderedPublisher.current = publish;
         setRendered(blob);
-      }
+      } else await publish.inputs?.release();
     } catch (reason) {
       if (ownsLoad(controller))
         setError(
@@ -1350,7 +1387,8 @@ export function TimelineEditor({
     <EditorModal
       title={t("timeline.header.title", { title: node.data.title })}
       subtitle={t("timeline.header.subtitle")}
-      className="cw-timeline-dialog"
+      className="cw-timeline-dialog cw-editing-theme"
+      maximizable
       onClose={onClose}
       onApply={() => void applyTimeline()}
       disabled={readOnly || busy || node.locked || !textInputValid || gesturePending}
@@ -2082,6 +2120,7 @@ export function TimelineEditor({
           }}
         />
         <div
+          dir="ltr"
           className="cw-timeline-scroll"
           ref={scrollRef}
           style={{ height: trackHeight }}
