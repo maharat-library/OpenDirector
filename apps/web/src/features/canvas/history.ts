@@ -1,6 +1,6 @@
 import { applyCommand } from "../providers/model.ts";
 import { sameGenerationSettings, sameNodeData } from "./dataBoundary.ts";
-import type { CanvasCommand, CanvasDocument, CanvasNode } from "../providers/model.ts";
+import type { CanvasCommand, CanvasDocument, CanvasEdge, CanvasNode } from "../providers/model.ts";
 import type { FrameCapabilities } from "./frameReferences.ts";
 import { tNow } from "../../i18n/messages.ts";
 
@@ -103,7 +103,7 @@ export function redo(history: CanvasHistory): CanvasHistory {
   };
 }
 
-function sameNode(a: CanvasNode, b: CanvasNode): boolean {
+export function sameCanvasNode(a: CanvasNode, b: CanvasNode): boolean {
   if (a === b) return true;
   return (
     a.id === b.id &&
@@ -120,6 +120,21 @@ function sameNode(a: CanvasNode, b: CanvasNode): boolean {
   );
 }
 
+export function sameCanvasEdge(edge?: CanvasEdge, other?: CanvasEdge) {
+  if (edge === other) return true;
+  if (!edge || !other) return false;
+  return (
+    edge.id === other.id &&
+    edge.source === other.source &&
+    edge.target === other.target &&
+    edge.sourceHandle === other.sourceHandle &&
+    edge.targetHandle === other.targetHandle &&
+    edge.intent === other.intent &&
+    edge.assemblySlotId === other.assemblySlotId &&
+    edge.referenceBinding === other.referenceBinding
+  );
+}
+
 /** Compare known document facts without serializing potentially large embedded media on every drag frame. */
 function sameContent(a: CanvasDocument, b: CanvasDocument): boolean {
   if (a === b) return true;
@@ -133,20 +148,8 @@ function sameContent(a: CanvasDocument, b: CanvasDocument): boolean {
   if (a.nodes.length !== b.nodes.length || a.edges.length !== b.edges.length)
     return false;
   return (
-    a.nodes.every((node, index) => sameNode(node, b.nodes[index]!)) &&
-    a.edges.every((edge, index) => {
-      const other = b.edges[index]!;
-      return (
-        edge.id === other.id &&
-        edge.source === other.source &&
-        edge.target === other.target &&
-        edge.sourceHandle === other.sourceHandle &&
-        edge.targetHandle === other.targetHandle &&
-        edge.intent === other.intent &&
-        edge.assemblySlotId === other.assemblySlotId &&
-        edge.referenceBinding === other.referenceBinding
-      );
-    })
+    a.nodes.every((node, index) => sameCanvasNode(node, b.nodes[index]!)) &&
+    a.edges.every((edge, index) => sameCanvasEdge(edge, b.edges[index]))
   );
 }
 
@@ -157,7 +160,7 @@ export function sameCanvasContent(a: CanvasDocument, b: CanvasDocument) {
       hiddenB = b.hiddenNodes ?? [];
     return (
       hiddenA.length === hiddenB.length &&
-      hiddenA.every((node, index) => sameNode(node, hiddenB[index]!))
+      hiddenA.every((node, index) => sameCanvasNode(node, hiddenB[index]!))
     );
   }
   return false;

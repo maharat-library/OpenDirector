@@ -1,4 +1,4 @@
-import { projectDisplayName } from "./projectDisplayName";
+import { filterProjectNames, projectDisplayName } from "./projectDisplayName";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CanvasIcon } from "./CanvasIcon";
 import { ProjectDeleteDialog } from "./ProjectDeleteDialog";
@@ -16,6 +16,11 @@ import {
 } from "../../backend/workspace";
 import { errorMessage } from "../../backend/api";
 import { useT } from "../../i18n/I18nProvider";
+import {
+  appShortcutsAvailable,
+  shortcutAriaKeys,
+  shortcutKeys,
+} from "./shortcuts";
 
 const ACTION_MENU_HEIGHT = 92;
 
@@ -50,6 +55,7 @@ export function ProjectSelector({
   onDeleteProject: (project: WorkspaceProject) => Promise<void>;
 }) {
   const t = useT();
+  const appHints = appShortcutsAvailable();
   const canOpenInNewTab = !window.opendirectorDesktop;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -236,13 +242,7 @@ export function ProjectSelector({
   useEffect(() => {
     if (!open) setActions(null);
   }, [open]);
-  const needle = query.trim().toLocaleLowerCase();
-  const filteredProjects = projects
-    .map((project) => ({
-      project,
-      displayName: projectDisplayName(t, project.name, project.defaultNameIndex),
-    }))
-    .filter(({ displayName }) => displayName.toLocaleLowerCase().includes(needle));
+  const filteredProjects = filterProjectNames(t, projects, query);
   useEffect(() => {
     if (open) searchInput.current?.focus();
     else setQuery("");
@@ -542,6 +542,7 @@ export function ProjectSelector({
           <button
             className="cw-project-create"
             role="menuitem"
+            aria-keyshortcuts={appHints ? shortcutAriaKeys("new-project") : undefined}
             disabled={readOnly || busy || loading || disabled}
             onClick={() => {
               setOpen(false);
@@ -549,6 +550,7 @@ export function ProjectSelector({
             }}
           >
             <span>{t("canvas.project.create")}</span>
+            {appHints && <kbd aria-hidden="true">{shortcutKeys("new-project")}</kbd>}
             <CanvasIcon name="plus" size={20} />
           </button>
           {actions && (
@@ -599,8 +601,11 @@ export function ProjectSelector({
           hint={t("canvas.project.renameHint")}
           onClose={() => setRenameTarget(null)}
           onSubmit={async (nextName) => {
-            if (!readOnly) await onRenameProject(renameTarget, nextName);
-            await loadProjects();
+            if (readOnly) return;
+            await onRenameProject(renameTarget, nextName);
+            setProjects(items => items.map(item => item.id === renameTarget.id
+              ? { ...item, name: nextName, defaultNameIndex: undefined } : item));
+            void loadProjects().catch(() => setError(t("canvas.project.refreshFailed")));
           }}
         />
       )}

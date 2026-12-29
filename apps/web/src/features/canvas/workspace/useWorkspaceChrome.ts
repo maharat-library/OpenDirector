@@ -1,3 +1,4 @@
+import { returnToSetup } from "../folderSwitch";
 /** Panels, assistant shortcut, menus, and welcome. */
 import { doubleShiftDetector } from "../../assistant/doubleShift.ts";
 import { useEffect, useRef } from "react";
@@ -9,6 +10,7 @@ import type { Panel } from "./workspaceChrome.tsx";
 
 export function useWorkspaceChrome(rt: WorkspaceRuntime) {
   const {
+    backendCatalog,
     assistantOpen,
     menu,
     ready,
@@ -16,31 +18,41 @@ export function useWorkspaceChrome(rt: WorkspaceRuntime) {
     root,
     selected,
     setAssistantOpen,
+    setAssistantOpenRequest,
     setAssistantSelectionRequest,
+    setComposerPromptFocusRequest,
     setMenu,
     setPanel,
-    setSettingsCategory,
     setSettingsOpen,
     setWelcomeOpen,
-    setupChecked,
+    settingsOpen,
     switching,
     workspaceMode,
   } = rt;
 
+  const setup = useRef<"initial" | "settings" | "done">("initial");
   useEffect(() => {
-    if (setupChecked.current || !ready) return;
-    setupChecked.current = true;
+    if (!ready || setup.current === "done") return;
     const preview = new URLSearchParams(window.location.search).get("setup");
-    if (preview === "models") {
-      setSettingsCategory("models");
+    if (setup.current === "initial" && preview === "models") {
+      setup.current = returnToSetup ? "done" : "settings";
       setSettingsOpen(true);
+      return;
     }
-    if (preview === "welcome" || shouldShowModelSetup()) {
+    if (settingsOpen) return;
+    const autoSetup = preview !== "welcome" && shouldShowModelSetup();
+    const checkHost = !window.opendirectorDesktop || rt.doc.nodes.length > 0;
+    if (autoSetup && checkHost && backendCatalog.loading) return;
+    setup.current = "done";
+    const configuredHost = checkHost && backendCatalog.connected && backendCatalog.models.length > 0;
+    if (preview === "welcome" || (autoSetup && !configuredHost)) {
       setWelcomeOpen(true);
     }
-  }, [ready, setupChecked, setSettingsCategory, setSettingsOpen, setWelcomeOpen]);
+  }, [backendCatalog.loading, backendCatalog.connected, backendCatalog.models.length, ready, rt.doc.nodes.length, settingsOpen, setSettingsOpen, setWelcomeOpen]);
   const showAssistant = () => {
     setAssistantOpen(true);
+    setAssistantOpenRequest((value) => value + 1);
+    setComposerPromptFocusRequest(null);
     if (selected.length) setAssistantSelectionRequest((n) => n + 1);
   };
   const assistantReturnFocus = useRef<HTMLElement | null>(null);

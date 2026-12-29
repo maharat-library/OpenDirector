@@ -33,6 +33,16 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
     const openStatuses = [];
+    const polls = [];
+    const handoffTraffic = [];
+    context.on("request", request => {
+      if ((request.method() === "PUT" && request.url().includes("/sessions/")) ||
+          (request.method() === "GET" && request.url().endsWith("/edit-session"))) polls.push(request.url());
+      if (request.url().includes("/edit-session") ||
+          request.url().endsWith("/assistant/draft") ||
+          (/\/commands$/.test(request.url()) && request.method() === "POST"))
+        handoffTraffic.push(`${request.method()} ${request.url()}`);
+    });
     page.on("console", (m) => { if (process.env.DEBUG && m.type() === "error") console.log("console:", m.text()); });
     page.on("response", (response) => {
       if (process.env.DEBUG && response.url().includes("/api/creation/") && !response.url().includes("/assets/")) console.log(response.request().method(), response.status(), response.url().slice(-60));
@@ -141,23 +151,63 @@ try {
     assert.ok(batch.ok && batchBody.status === "applied", JSON.stringify(batchBody));
     const previewTitle = preview.locator(".cw-node-title").filter({ hasText: "Synced from A" });
     await previewTitle.waitFor();
-    await previewTitle.dblclick();
+    await previewTitle.click();
     assert.equal(await preview.locator(".cw-node-title-input").count(), 0);
     await other.getByTestId("canvas-workspace").evaluate((element) => {
       element.dataset.handoffProbe = "same-workspace";
     });
+    await page.locator(".cw-node-title").filter({ hasText: "Synced from A" }).waitFor();
+    await page.evaluate(async (projectId) => {
+      const { workspaceProjection } = await import("/src/backend/workspace.ts");
+      const { rebaseCanvasDocument } = await import("/src/backend/canvasRebase.ts");
+      const { setPendingRebase } = await import("/src/features/canvas/workspace/canvasConflictStore.ts");
+      const remote = workspaceProjection(projectId).baseline;
+      const renamed = title => ({ ...remote, nodes: remote.nodes.map(n => ({ ...n, data: { ...n.data, title } })) });
+      setPendingRebase({ projectId, rebased: rebaseCanvasDocument(renamed("Base"), renamed("Local"), remote) });
+    }, id);
+    const dialog = page.locator("dialog.cw-conflicts[open]");
+    const choices = dialog.getByRole("radio");
+    const apply = dialog.getByRole("button");
+    const release = Promise.withResolvers();
+    const canvas = `**/creation/projects/${id}/canvas`;
+    await page.route(canvas, async route => {
+      await release.promise;
+      await route.abort();
+    }, { times: 1 });
+    await choices.first().check();
+    try {
+      await Promise.all([page.waitForRequest(canvas), apply.click()]);
+      assert.ok(await choices.first().isDisabled());
+      assert.ok(await choices.last().isDisabled());
+      assert.ok(await apply.isDisabled());
+    } finally {
+      release.resolve();
+    }
+    await dialog.getByRole("alert").waitFor();
+    assert.ok(await choices.first().isChecked());
+    await choices.last().check();
+    await apply.click();
+    await dialog.waitFor({ state: "hidden" });
     await page.locator(".cw-node-title").filter({ hasText: "Synced from A" }).dblclick();
     const title = page.locator(".cw-node-title-input");
     await title.fill("Renamed in A");
     await title.press("Enter");
     await preview.getByText("Renamed in A", { exact: true }).waitFor();
 
+    const cleanHandoffStart = handoffTraffic.length;
     await preview.getByRole("button", { name: copy.request }).click();
     const oldPreview = page.locator('[data-testid="canvas-workspace"][data-edit-mode="preview"]');
     await oldPreview.getByText(copy.mode, { exact: true }).waitFor();
     const newEditor = other.locator('[data-testid="canvas-workspace"][data-edit-mode="edit"]');
     await newEditor.waitFor();
     assert.equal(await newEditor.getAttribute("data-handoff-probe"), "same-workspace");
+    const cleanHandoff = handoffTraffic.slice(cleanHandoffStart);
+    assert.ok(cleanHandoff.some((entry) => entry.startsWith("POST ") && entry.endsWith("/edit-session")),
+      `${locale}: clean takeover requests a save-confirm handoff`);
+    assert.ok(cleanHandoff.some((entry) => entry.startsWith("GET ") && entry.includes("/edit-session/handoffs/")),
+      `${locale}: takeover waits for the old window confirmation`);
+    assert.equal(cleanHandoff.some((entry) => entry.includes("/assistant/draft") || entry.endsWith("/commands")), false,
+      `${locale}: clean takeover must not write unsaved drafts or canvas commands`);
 
     const newSession = await other.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
     const payload = { itemId, title: "Synced from B" };
@@ -174,6 +224,8 @@ try {
 
     await oldPreview.getByRole("button", { name: copy.request }).click();
     await page.locator('[data-testid="canvas-workspace"][data-edit-mode="edit"]').waitFor();
+    await newEditor.waitFor({ state: "hidden" });
+    assert.deepEqual(polls, []);
     const reacquired = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
     assert.notEqual(reacquired, oldSession);
     const current = await call(`/api/creation/projects/${id}`);
@@ -182,7 +234,37 @@ try {
     const stale = await issue(oldSession, "canvas.update", { itemId, title: "Stale A" }, currentBasis);
     assert.equal(stale.status, 409);
     assert.equal((await stale.json()).code, "session_expired");
-    await fetch(`${api}/api/creation/sessions/${reacquired}`, { method: "DELETE", headers });
+    const delayed = Promise.withResolvers();
+    const captured = Promise.withResolvers();
+    await page.route("**/edit-session", async route => {
+      const response = await route.fetch();
+      captured.resolve(await response.json());
+      await delayed.promise;
+      await route.fulfill({ response });
+    });
+    await page.route(`**/sessions/${reacquired}`, async route => {
+      await captured.promise;
+      await route.continue();
+    });
+    const released = page.waitForResponse(response => response.request().method() === "DELETE"
+      && response.url().endsWith(`/sessions/${reacquired}`));
+    await page.evaluate(() => {
+      for (const type of ["pagehide", "pageshow"])
+        window.dispatchEvent(new PageTransitionEvent(type, { persisted: true }));
+    });
+    assert.ok((await released).ok());
+    assert.deepEqual(await captured.promise, { mode: "edit" });
+    await oldPreview.getByText(copy.mode, { exact: true }).waitFor();
+    await oldPreview.evaluate(element => {
+      const observer = new MutationObserver(() => { element.dataset.modeChanged = "true"; });
+      observer.observe(element, { attributes: true, attributeFilter: ["data-edit-mode"] });
+    });
+    const read = page.waitForResponse(response => response.url().endsWith("/edit-session"));
+    delayed.resolve();
+    await (await read).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.getByTestId("canvas-workspace").getAttribute("data-mode-changed"), null);
+    assert.equal(await page.getByTestId("canvas-workspace").getAttribute("data-edit-mode"), "preview");
     console.log(`PASS ${locale}: reload, live preview, direct takeover and stale write protection`);
     await context.close();
   }

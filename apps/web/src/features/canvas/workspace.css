@@ -345,6 +345,23 @@
     transition: none;
   }
 }
+.cw-topbar .cw-home {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 6px 0 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cw-topbar .cw-home:hover { background: rgb(128 128 140 / 18%); }
+@media (max-width: 1199px) {
+  html:not([data-desktop-chrome]) .cw-home span { display: none; }
+  .cw-topbar .cw-home { padding-right: 0; }
+}
 .cw-brand {
   width: 36px;
   height: 36px;
@@ -542,7 +559,7 @@
 .cw-project-actions {
   position: absolute;
   z-index: 2;
-  left: calc(100% + 4px);
+  inset-inline-start: calc(100% + 4px);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -637,6 +654,16 @@
 .cw-project-cleanup:hover {
   color: #fff;
 }
+.cw-project-create kbd {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid #ffffff1f;
+  border-radius: 4px;
+  color: #9a9a9e;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+}
 .cw-project-cleanup {
   color: #f0a3a3;
 }
@@ -690,6 +717,13 @@
 .cw-project-dialog label {
   display: block;
   margin-bottom: 6px;
+}
+.cw-project-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  resize: vertical;
+  font: inherit;
 }
 .cw-project-dialog input {
   width: 100%;
@@ -752,11 +786,20 @@
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   max-width: 170px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   margin-left: 8px;
+}
+.cw-handoff-error {
+  min-width: 0;
+  max-width: min(300px, 34vw);
+  color: #f3a3a3;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .cw-language-toggle {
   display: flex;
@@ -802,6 +845,24 @@
 }
 .cw-save-status i.saved {
   background: #758d7a;
+}
+.cw-handoff-status {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: min(420px, 48vw);
+  overflow: hidden;
+  margin-left: 8px;
+  color: #727277;
+  font-size: 11px;
+}
+.cw-handoff-status > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 /* Node summary in the top bar. The panel is positioned against its own
    anchor rather than portalled: the top bar is not a scroll container, so it
@@ -1664,6 +1725,23 @@ html[data-desktop-chrome] .cw-rail {
 .cw-toast > span {
   overflow-wrap: anywhere;
   line-height: 1.5;
+}
+.cw-toast-action {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cw-toast-action:hover {
+  background: var(--settings-hover);
+}
+.cw-toast-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
 }
 .cw-toast-close {
   display: inline-flex;
